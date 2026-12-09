@@ -1,0 +1,14 @@
+# Instaliraj u venv koji deli sistemske pakete:
+#   python -m venv --system-site-packages .venv
+#   .venv/Scripts/pip install flask python-dotenv
+#
+# oracledb 26.1 i sentence-transformers 6.3 su vec instalirani system-wide
+# i dostupni venv-u kroz --system-site-packages.
+
+flask==3.1.1
+python-dotenv==1.1.0
+flask-cors==6.0.5
+
+# System-wide (ne instalirati ovde):
+# oracledb==26.1.0
+# sentence-transformers==6.3.0
