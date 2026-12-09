@@ -87,75 +87,57 @@ istine je baza** – proveri upitom nad `user_objects`, `user_constraints`, `use
   (unos kao string, bez provere u aplikaciji); VECTOR prikazati kao broj dimenzija + prvih nekoliko
   vrednosti, a polje za unos može primiti tekst oblika `[1,2,3]` (`TO_VECTOR(:v)`).
 
-## Meni
+## Meni – aktuelna struktura (implementirano)
 
-1. **Tabele i pogledi** – generički CRUD (gore).
-2. **Procedure** – `p_izmeni_sifre_rj`: tekstualno polje (vrednosti odvojene `;`), poziv
-   `BEGIN p_izmeni_sifre_rj(:v); END;`, posle poziva prikaz `search_condition` za `CHK_TREB_RJ`.
-   Upozorenje u UI: procedura radi DDL → implicitni COMMIT.
-3. **Kaskade pre/posle** – rute `/denorm/deo-naloga`, `/denorm/operacija-naloga`,
-   `/denorm/stavka-racuna`, `/denorm/zapisnik`, `/denorm/garancija`, `/denorm/avans`.
-   Svi koriste istu React komponentu `PrimerDenorm`. Podaci u `primeri.py`.
-   Četiri sekcije po primeru:
-   a) **Tabela trigera** – kao u Wordu (Tabela | Tip trigera | Kolona | Potreban | Šta radi | Triger | Status);
-      ispod: “Ostali trigeri nad ovim tabelama”; iznad kratak opis (dodata kolona, izvor, tehnika, fz).
-   b) **Tabele izvora i kopije** – sa CRUD-om, kolone kopije/izvora istaknute, samo ručni podaci,
-      filter po ključu.
-   c) **Probe trigera** – dugmad ✔/✘ per triger; klik **ne izvršava** nego **upisuje SQL u SQL polje**
-      (može više naredbi, npr. unos pa izmena); ispod dugmeta prikaže “Očekivano”.
-   d) **SQL polje + Izvrši + PorukaBaze** – textarea sa pre-popunjenim SQL-om (ili slobodan unos);
-      “Izvrši” šalje `POST /api/sql`; posle svake naredbe (i uspešne i neuspešne) osvežavaju se tabele.
-      Nema automatskog ROLLBACK-a: TransakcijaBar i korisnik biraju COMMIT/ROLLBACK.
+**1. Tabele i pogledi** (`/`, `/tabela/:ime`) – generički CRUD za sve tabele i poglede.
 
-   **`backend/primeri.py`** – lista primera, svaki:
-   ```python
-   {
-     “id”: “a2”,
-     “naziv”: “A2 – DeoNaloga”,
-     “opis”: “...”,           # kratko: kopirana kolona, izvor, tehnika, fz
-     “tabele”: [
-       {“uloga”: “izvor”,  “ime”: “RADNINALOG”,  “kol_kopija”: [“BROJPREDRACUNA”], “filter_kol”: “BROJNALOGA”},
-       {“uloga”: “kopija”, “ime”: “DEONALOGA”,   “kol_kopija”: [“BROJPREDRACUNA”], “filter_kol”: “BROJNALOGA”},
-     ],
-     “trigeri”: [
-       {“naziv”: “TRG_DN_BI”, “tip”: “BEFORE INSERT”, “kolona”: “BROJPREDRACUNA”,
-        “potreban”: “DA”, “opis”: “Kopira BrojPredracuna iz RadniNalog pri unosu”, “status”: “POSTOJI”},
-       ...
-     ],
-     “ostali_trigeri”: [“TRG_DN_BU_ZABRANA”],   # trigeri nad istim tabelama van ovog primera
-     “probe”: [
-       {“id”: “a2-1”, “triger”: “TRG_DN_BI”, “tip”: “ok”,    # ✔
-        “naziv”: “UNOS: nalog 1002 → BrojPredracuna = 2”,
-        “sql”: “INSERT INTO DeoNaloga ...”,
-        “ocekivano”: “BrojPredracuna = 2”},
-       {“id”: “a2-2”, “triger”: “TRG_DN_BI”, “tip”: “greska”,  # ✘
-        “naziv”: “UNOS: nalog 99999 → ORA-20003”,
-        “sql”: “INSERT INTO DeoNaloga ... 99999 ...”,
-        “ocekivano”: “ORA-20003: Radni nalog 99999 ne postoji.”},
-       ...
-     ],
-   }
-   ```
-   Probe su proverene u bazi sa ROLLBACK; tabela provere nalazi se u memoriji projekta.
-   Koristiti `BrojNaloga/BrojRacuna = 99999` za ✘ probe “nalog/račun ne postoji” (9999 postoji u generisanim podacima).
+**2. Denormalizacija i trigeri** – ruta `/denorm/:id`, komponenta `PrimerDenorm`:
+- 2.1 Narušavanje 2NF: DeoNaloga, OperacijaNaloga, StavkaRačuna, Zapisnik
+- 2.2 Narušavanje 3NF: DatumPočetkaGarancije (Garancija), AvansniRačun – Komitent
+- Podaci u `backend/primeri.py`. Sve probe u `backend/opt_probe.py`, servirane sa `/api/probe/<tip>`.
 
-4. **Konzistentnost** – upit „DEO 9” iz `sql/Demo odbrana - trigeri.sql` (očekivano 0 u 7 redova) i
-   `SELECT trigger_name, table_name, triggering_event, status FROM user_triggers`.
-5. **EXPLAIN PLAN** – `EXPLAIN PLAN FOR <upit>` + `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY)` u
-   monospace prikazu; spremni parovi ✔/✘ iz `docs/deo3` i `docs/deo4` (indeksi, particije, Zapisnik,
-   APPROX vs EXACT za vektorski indeks) + slobodan unos.
-6. **Particije** – `user_tab_partitions` za `RACUN` (ime, high_value, num_rows), dugme za
-   `DBMS_STATS.GATHER_TABLE_STATS(USER, 'RACUN')`, upit `... FROM Racun PARTITION FOR (:datum)`.
-   Ne oslanjati se na imena `SYS_P…`.
-7. **4a – hibridni upit** – upit iz `docs/deo4`, parametar `:gorivo`.
-8. **4b – pretraga sličnih kvarova** – korisnik unosi tekst → embedding modelom
-   `intfloat/multilingual-e5-small`, **bez prefiksa**, `normalize_embeddings=True` → bind kao
-   `array.array(“f”, v)` → upit iz `docs/deo4` (BrojNaloga, opis, udaljenost). Model se učitava
-   jednom, pri pokretanju aplikacije.
-9. **Izveštaji 3.1 (napredna pretraga)** – 5 upita samo za čitanje (tekst upita je u Word
-   dokumentu projekta – tražiti od studentkinje).
-10. **Test scenariji** – stub; probe su sada deo stavke 3 (Kaskade pre/posle).
-11. **SQL konzola** – slobodna SQL/PL-SQL naredba; `POST /api/sql`.
+**3. Optimizacija baze podataka:**
+- `/opt/indeksi` – Indeksi (`Indeksi.jsx`)
+- `/opt/horizontalno` – Horizontalno particionisanje RACUN (`HorizontalnoPartic.jsx`)
+- `/opt/vertikalno` – Vertikalno particionisanje Zapisnik (`VertikalnoPartic.jsx`)
+- `/opt/hard-coded-values` – Hard-Coded Values, procedura `p_izmeni_sifre_rj` (`HardCodedValues.jsx`)
+- `/opt/sume-racuna` – Storing Derivable Values, sume računa (`StoringDerivable.jsx`)
+
+**4. Unapređenje baze podataka:**
+- `/deo4/json` – Višemodelnost – JSON, tehnički podaci vozila, hibridni upit (`Deo4Json.jsx`)
+- `/deo4/vektor` – Nova mogućnost SUBP-a – vektorska pretraga (`Deo4Vektor.jsx`)
+
+### Struktura PrimerDenorm (kaskade pre/posle)
+
+Četiri sekcije po primeru:
+a) **Tabela trigera** (Tabela | Tip | Kolona | Potreban | Šta radi | Triger | Status) + “Ostali trigeri”
+b) **Tabele izvora i kopije** – CRUD, kolone kopije/izvora istaknute, filter po ključu
+c) **Probe trigera** – ✔/✘ dugmad; klik upisuje SQL u polje (ne izvršava); prikazuje “Očekivano”
+d) **SQL polje + Izvrši + PorukaBaze** – `POST /api/sql`; posle izvršavanja osvežavaju se tabele
+
+Format jednog primera u `backend/primeri.py`:
+```python
+{
+  “id”: “a2”,
+  “naziv”: “A2 – DeoNaloga”,
+  “opis”: “...”,
+  “tabele”: [
+    {“uloga”: “izvor”,  “ime”: “RADNINALOG”, “kol_kopija”: [“BROJPREDRACUNA”], “filter_kol”: “BROJNALOGA”},
+    {“uloga”: “kopija”, “ime”: “DEONALOGA”,  “kol_kopija”: [“BROJPREDRACUNA”], “filter_kol”: “BROJNALOGA”},
+  ],
+  “trigeri”: [
+    {“naziv”: “TRG_DN_BI”, “tip”: “BEFORE INSERT”, “kolona”: “BROJPREDRACUNA”,
+     “potreban”: “DA”, “opis”: “Kopira BrojPredracuna iz RadniNalog pri unosu”, “status”: “POSTOJI”},
+  ],
+  “ostali_trigeri”: [“TRG_DN_BU_ZABRANA”],
+  “probe”: [
+    {“id”: “a2-1”, “triger”: “TRG_DN_BI”, “tip”: “ok”,
+     “naziv”: “UNOS: nalog 1002 → BrojPredracuna = 2”,
+     “sql”: “INSERT INTO DeoNaloga ...”, “ocekivano”: “BrojPredracuna = 2”},
+  ],
+}
+```
+Koristiti `BrojNaloga/BrojRacuna = 99999` za ✘ probe „ne postoji” (9999 postoji u generisanim podacima).
 
 ## Embedding pri izmeni opisa (4b)
 
@@ -198,11 +180,17 @@ Ovo prikazati korisniku kao drugu, zasebnu SQL naredbu.
 - **Ne menjati ništa u bazi** (DDL, podatke, podešavanja) bez pitanja. Za probu koristiti ROLLBACK.
 - Odgovarati na srpskom (latinica).
 
-## Redosled izrade
+## Stanje izrade – ZAVRŠENO
 
-1. Backend: `db.py` + konekcija + `/api/tabele` i `/api/pogledi`. Frontend: Vite projekat,
-   `api.js`, `TransakcijaBar`, početna stranica sa listom tabela i pogleda.
-2. Prikaz tabele → unos → izmena → brisanje (generički), `PorukaBaze`, COMMIT/ROLLBACK
-3. Procedure, Konzistentnost, EXPLAIN PLAN, Particije
-4. 4a i 4b
-5. Kaskade pre/posle, Test scenariji, Izveštaji 3.1, SQL konzola
+Aplikacija je kompletno implementirana. Sve stavke menija rade:
+
+1. ✅ Backend `db.py` + konekcija, `/api/tabele`, `/api/pogledi`; frontend Vite + React, `api.js`, `TransakcijaBar`, početna stranica
+2. ✅ Generički CRUD (prikaz, unos, izmena, brisanje), `PorukaBaze`, COMMIT/ROLLBACK
+3. ✅ Optimizacija: indeksi, horizontalno/vertikalno particionisanje, HCV (procedura), SDV (sume)
+4. ✅ Deo 4a (JSON, hibridni upit) i 4b (vektorska pretraga, auto-embedding)
+5. ✅ Kaskade pre/posle (6 primera, sve probe)
+
+UX paketi (po skillu `ui-servis`):
+- ✅ Paket 1: SELECT rezultati u PrimerDenorm i opt stranicama; mrežna greška (poseban panel)
+- ✅ Paket 2: autoFocus, Enter/Esc u formama, aktivna proba, Ctrl+Enter, TransakcijaBar flash
+- ✅ Paket 3: Prva/Poslednja paginacija, stranica u URL-u, Kopiraj SQL, `scope="col"`, `document.title`, h2 hijerarhija, `label` za procedure input, inline stilovi → CSS klase, Izmeni/Obriši u poslednjoj koloni
