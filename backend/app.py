@@ -860,4 +860,4 @@ def deo4_pretraga():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, threaded=False, port=5000)
+    app.run(debug=True, use_reloader=False, threaded=False, port=5000)
