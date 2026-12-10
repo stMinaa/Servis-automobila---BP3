@@ -29,8 +29,8 @@ Faza oslanja na objekte iz faze 2 (denormalizacija): paket **pkg_denorm** (prome
 | Tabela **Zapisnik** – obrisane kolone `PosebnaZapazanja`, `DopunskeNapomene`; tabela sažeta (`MOVE`), indeks `PK_ZAPISNIK` ponovo izgrađen (`REBUILD`) | Osnovna tabela ima kraće redove → upiti nad osnovnim podacima čitaju manje blokova. |
 | Pogled **ZapisnikPun** (Zapisnik LEFT JOIN ZapisnikNapomene) | Vraća zapisnik u originalnoj strukturi (sve kolone, uključujući napomene). |
 | Triger **trg_zapisnikpun_ins** – INSTEAD OF INSERT ON ZapisnikPun | Unos kroz pogled raspoređuje u Zapisnik i (samo ako postoji bar jedna napomena) u ZapisnikNapomene. |
-| **Bez INSTEAD OF UPDATE** nad ZapisnikPun | UPDATE kolona iz Zapisnik (key-preserved) radi direktno (Oracle dozvoljava). UPDATE kolona iz ZapisnikNapomene (outer-joined) → ORA-01763. |
-| **Bez INSTEAD OF DELETE** nad ZapisnikPun | DELETE radi direktno (Zapisnik je key-preserved); CASCADE briše ZapisnikNapomene. Ako postoje deca u KonstatovanoStanje (FK_KS_ZAPISNIK) → ORA-02292. |
+| Triger **TRG_ZAPISNIKPUN_UPD** – INSTEAD OF UPDATE ON ZapisnikPun | Osnovne podatke menja u tabeli Zapisnik, napomene u ZapisnikNapomene. Ako zapisnik nije imao napomene pa su dodate – INSERT u ZapisnikNapomene; ako su obe napomene postavljene na NULL – DELETE iz ZapisnikNapomene. Izmena BrojZapisnika je zabranjena (deo PK). |
+| Triger **TRG_ZAPISNIKPUN_DEL** – INSTEAD OF DELETE ON ZapisnikPun | Briše red iz Zapisnik; napomene se brišu automatski (ON DELETE CASCADE na FK_ZAPNAP_ZAPISNIK). |
 
 ### 1.4 Logička optimizacija – Hard-Coded Values (RadnaJedinica)
 | Objekat | Šta radi |
@@ -151,7 +151,7 @@ Opšte (iz BP3_Implementacija_projekta_2026): samo SQL bez ORM-a, parametrizovan
 - Automatske particije **nisu preimenovane** (SYS_P…).
 - Vertikalno: `ALTER TABLE Zapisnik MOVE` je pokrenut **bez ONLINE**, pa je `PK_ZAPISNIK` postao UNUSABLE (ORA-01502 pri unosu) → popravljeno `ALTER INDEX PK_ZAPISNIK REBUILD`.
 - `LiceKojeJeDovezloVozilo` ostala u osnovnoj tabeli Zapisnik (kratka, deo osnovnih podataka).
-- **Postoji samo INSTEAD OF INSERT** nad ZapisnikPun. Oracle dozvoljava UPDATE i DELETE kroz pogled jer je Zapisnik key-preserved tabela u LEFT JOIN-u. UPDATE kolona iz Zapisnik radi direktno; UPDATE kolona iz ZapisnikNapomene (outer-joined) → ORA-01763. DELETE radi direktno (CASCADE briše ZapisnikNapomene); blokira se samo ako postoje deca u KonstatovanoStanje (ORA-02292, FK_KS_ZAPISNIK). INSTEAD OF UPDATE/DELETE trigeri NISU potrebni za osnovnu funkcionalnost.
+- **Sva tri INSTEAD OF trigera postoje** nad ZapisnikPun: INSERT (`trg_zapisnikpun_ins`), UPDATE (`TRG_ZAPISNIKPUN_UPD`), DELETE (`TRG_ZAPISNIKPUN_DEL`). UPDATE i DELETE su dodati naknadno da bi CRUD kroz pogled bio potpun (pravilo predmeta: izmena i brisanje u svim pogledima).
 - DDL podele Zapisnika i komentari ispod screenshotova namerno izostavljeni iz Word dokumenta (brani se usmeno).
 
 **Hard-Coded Values**

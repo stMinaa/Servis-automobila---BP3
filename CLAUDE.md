@@ -163,15 +163,20 @@ Ovo prikazati korisniku kao drugu, zasebnu SQL naredbu.
 
 ## Otvorene stavke (pitati pre nego što se radi)
 
-- `ZapisnikPun` ima samo INSTEAD OF INSERT. Prezentacija traži izmenu i brisanje kroz sve
-  poglede → predlog: dodati INSTEAD OF UPDATE i INSTEAD OF DELETE trigere. **Ne kreirati bez
-  dogovora.**
 - Skripte za predaju `00_brisanje.sql` … `08_podaci.sql` ne postoje (CREATE TABLE skripta nije
   sačuvana). Plan: izvući DDL iz baze (`DBMS_METADATA.GET_DDL`) i složiti u konačni oblik (Racun
   odmah particionisan, Zapisnik + ZapisnikNapomene, bez RadnaJedinica, sume sa DEFAULT 0…). Radi
   se posle aplikacije.
-- Demo skripta očekuje 21 triger; u bazi ih sada ima 25 (+ `trg_sr_iznosi`,
-  `trg_rac_bu_iznosi_zabrana`, `trg_zapisnikpun_ins`, `TRG_RN_BU_OPIS_EMBEDDING`).
+- Demo skripta očekuje 21 triger; u bazi ih sada ima 27 (originalna 21 + `trg_sr_iznosi`,
+  `trg_rac_bu_iznosi_zabrana`, `trg_zapisnikpun_ins`, `TRG_RN_BU_OPIS_EMBEDDING`,
+  `TRG_ZAPISNIKPUN_UPD`, `TRG_ZAPISNIKPUN_DEL`).
+
+## ZapisnikPun – INSTEAD OF trigeri (sva tri implementirana)
+
+- `trg_zapisnikpun_ins` – INSERT: raspoređuje u Zapisnik + ZapisnikNapomene (samo ako ima napomena)
+- `TRG_ZAPISNIKPUN_UPD` – UPDATE: menja Zapisnik; za napomene INSERT/UPDATE/DELETE u ZapisnikNapomene
+  po potrebi; zabranjena izmena BrojZapisnika (PK)
+- `TRG_ZAPISNIKPUN_DEL` – DELETE: briše iz Zapisnik; CASCADE automatski briše ZapisnikNapomene
 
 ## Način rada
 
